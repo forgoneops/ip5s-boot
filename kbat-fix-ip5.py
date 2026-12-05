@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
-# kbat-fix-ip5 v2 — iPhone 5s (A7) -> Linux, repeatable method.
-# Auto-replug at the exact hmk3r moment: at "Right before trigger",
-# wait 3s, reset the USB port (disable/enable), wait 3s, repeat until "Booting...".
-# No physical unplug needed. Based on hmk3r/iphone-5s-linux-howto README.
+# kbat-fix-ip5 v3 — iPhone 5s (A7) -> Linux, repeatable, fully automated.
+# Full retry loop: DFU -> checkra1n -> auto port reset at trigger (hmk3r timing)
+# -> pongo check -> if pongo not up, re-enter DFU and retry. Then boot Linux.
+# No physical unplug needed. Based on hmk3r/iphone-5s-linux-howto + checkn1x
+# tutorial (checkra1n BugTracker #1169: A7 freeze on Linux, replug fixes it).
 import os, subprocess, sys, time
 
 BASE = "/home/kbat/apps/ip5s-bringup/hmk3r"
 LOG  = "/tmp/kbat-fix-ip5.log"
 DFU  = "05ac:1227"
+PONGO = "05ac:4141"
 SYSFS = "/sys/bus/usb/devices"
+MAX_ATTEMPTS = 5
+TRIGGER_WAIT = 3   # hmk3r: wait 3s at trigger before first reset
+RESET_WAIT   = 3   # hmk3r: wait 3s between resets
 
-def have_dfu():
+def usb_has(vidpid):
     try:
-        return DFU in subprocess.run(["lsusb"], capture_output=True, text=True, timeout=10).stdout
+        return vidpid in subprocess.run(["lsusb"], capture_output=True, text=True, timeout=10).stdout
     except Exception:
         return False
 
-def dfu_location():
-    """sysfs location of the DFU device, e.g. '1-2' (scan sysfs, not lsusb)."""
+def sysfs_location(vidpid):
+    """sysfs location of a device by VID:PID, e.g. '1-2'."""
     try:
         for name in os.listdir(SYSFS):
             base = f"{SYSFS}/{name}"
@@ -26,7 +31,7 @@ def dfu_location():
                 pid = open(f"{base}/idProduct").read().strip()
             except OSError:
                 continue
-            if f"{vid}:{pid}" == DFU:
+            if f"{vid}:{pid}" == vidpid:
                 return name
     except OSError:
         pass
@@ -57,23 +62,23 @@ def port_reset(control):
         print(f"[!!] port reset failed: {e}", flush=True)
         return False
 
-def wait_dfu():
-    print("[..] waiting for DFU (05ac:1227)")
-    print("[..] ENTER DFU: hold Home+Power ~10s, release Power, keep Home ~10s (black screen)")
-    for _ in range(180):
-        if have_dfu():
-            print("[OK] DFU found")
+def wait_dfu(seconds=180):
+    print("[..] waiting for DFU (05ac:1227)", flush=True)
+    print("[..] ENTER DFU: hold Home+Power ~10s, release Power, keep Home ~10s (black screen)", flush=True)
+    for _ in range(seconds):
+        if usb_has(DFU):
+            print("[OK] DFU found", flush=True)
             return True
         time.sleep(1)
-    print("[!!] no DFU in 3 minutes")
+    print(f"[!!] no DFU in {seconds}s", flush=True)
     return False
 
 def run_checkra1n():
-    print("[..] checkra1n -c -v -V -p -k resources/Pongo.bin")
+    """Run checkra1n; at the trigger, auto-reset the port until 'Booting...' or exit."""
+    print("[..] checkra1n -c -v -V -p -k resources/Pongo.bin", flush=True)
     cmd = ["sudo", "./scripts/checkra1n", "-c", "-v", "-V", "-p", "-k", "./resources/Pongo.bin"]
     logf = open(LOG, "w")
     proc = subprocess.Popen(cmd, cwd=BASE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    control = None
     triggered = False
     booting = False
     for line in proc.stdout:
@@ -83,45 +88,52 @@ def run_checkra1n():
             triggered = True
             print("\n[!!] TRIGGER — auto-replug: resetting USB port (hmk3r timing)\n", flush=True)
             print("\a", flush=True)
-            # hmk3r: wait 3s, unplug, wait 3s, replug; repeat until "Booting..."
-            time.sleep(3)
-            control = port_control(dfu_location())
+            time.sleep(TRIGGER_WAIT)
+            control = port_control(sysfs_location(DFU))
             if control is None:
-                print("[!!] no writable port control — do the replug manually (unplug 1-2s, replug)", flush=True)
-            for attempt in range(6):
+                print("[!!] no writable port control — manual replug needed (unplug 1-2s, replug)", flush=True)
+            for attempt in range(8):
                 if booting:
                     break
                 if control:
-                    print(f"[..] port reset attempt {attempt+1}/6", flush=True)
+                    print(f"[..] port reset attempt {attempt+1}/8", flush=True)
                     port_reset(control)
                 else:
-                    print(f"[..] manual replug needed (attempt {attempt+1}/6)", flush=True)
-                time.sleep(3)
-                # check if checkra1n moved on to Booting
+                    print(f"[..] manual replug (attempt {attempt+1}/8)", flush=True)
+                time.sleep(RESET_WAIT)
                 try:
-                    text = open(LOG).read()
-                    if "Booting" in text:
+                    if "Booting" in open(LOG).read():
                         booting = True
                 except OSError:
                     pass
     proc.wait()
     logf.close()
-    return proc.returncode
+    return proc.returncode, booting
 
 def boot_linux():
-    print("[..] booting Linux (Image.lzma + dtbpack + nbramdisk)")
+    print("[..] booting Linux (Image.lzma + dtbpack + nbramdisk)", flush=True)
     subprocess.run(["sudo", "python3", "./scripts/load_linux.py",
                     "-k", "./resources/Image.lzma", "-d", "./resources/dtbpack", "-r", "./resources/nbramdisk.img"],
                    cwd=BASE)
-    print("[OK] Linux up. telnet 172.16.42.1")
+    print("[OK] Linux up. telnet 172.16.42.1", flush=True)
 
 def main():
     subprocess.run(["sudo", "-v"])
-    if not wait_dfu():
-        sys.exit(1)
-    rc = run_checkra1n()
-    print(f"[..] checkra1n exit {rc}")
-    boot_linux()
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        print(f"\n=== ATTEMPT {attempt}/{MAX_ATTEMPTS} ===", flush=True)
+        if not wait_dfu():
+            print("[!!] no DFU — put the phone in DFU and re-run", flush=True)
+            sys.exit(1)
+        rc, booting = run_checkra1n()
+        print(f"[..] checkra1n exit {rc}, booting={booting}", flush=True)
+        if booting or usb_has(PONGO):
+            print("[OK] pongo is up (05ac:4141)", flush=True)
+            boot_linux()
+            return
+        print(f"[..] pongo not up after attempt {attempt} — retrying (device may be in recovery)", flush=True)
+        time.sleep(3)
+    print(f"[!!] all attempts failed — check the log: {LOG}", flush=True)
+    sys.exit(1)
 
 if __name__ == "__main__":
     main()
