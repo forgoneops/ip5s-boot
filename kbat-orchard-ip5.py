@@ -11,8 +11,9 @@ PONGO = "05ac:4141"
 SYSFS = "/sys/bus/usb/devices"
 PASS = "/tmp/orchard-pass.txt"
 PIN  = "/tmp/orchard-pin.txt"
-TRIGGER_WAIT = 3
+TRIGGER_WAIT = 60   # checkn1x: wait 60s at the trigger, then replug
 RESET_WAIT   = 3
+MAX_ATTEMPTS = 5
 
 def usb_has(vidpid):
     try:
@@ -105,14 +106,20 @@ def run_orchard():
 
 def main():
     subprocess.run(["sudo", "-v"])
-    if not wait_dfu():
-        sys.exit(1)
-    rc = run_orchard()
-    print(f"[..] orchard install exit {rc}", flush=True)
-    if rc != 0:
-        print(f"[!!] orchard failed — check the log: {LOG}", flush=True)
-        sys.exit(1)
-    print("[OK] Omarchy A installed. Put the device in DFU and run: orchard launch", flush=True)
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        print(f"\n=== ATTEMPT {attempt}/{MAX_ATTEMPTS} ===", flush=True)
+        if not wait_dfu():
+            print("[!!] no DFU — put the phone in DFU and re-run", flush=True)
+            sys.exit(1)
+        rc = run_orchard()
+        print(f"[..] orchard install exit {rc}", flush=True)
+        if rc == 0:
+            print("[OK] Omarchy A installed. Put the device in DFU and run: orchard launch", flush=True)
+            return
+        print(f"[..] orchard failed on attempt {attempt} — retrying (device may be in recovery)", flush=True)
+        time.sleep(3)
+    print(f"[!!] all attempts failed — check the log: {LOG}", flush=True)
+    sys.exit(1)
 
 if __name__ == "__main__":
     main()
