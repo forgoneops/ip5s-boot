@@ -85,14 +85,18 @@ def recovery_to_dfu():
 
 def wait_dfu(seconds=180):
     print("[..] waiting for DFU (05ac:1227)", flush=True)
+    auto_tries = 0
     for _ in range(seconds):
         if usb_has(DFU):
             print("[OK] DFU found", flush=True)
             return True
-        if usb_has(RECOVERY):
+        if usb_has(RECOVERY) and auto_tries < 3:
+            auto_tries += 1
             recovery_to_dfu()
+            time.sleep(8)   # give the reboot time to land in DFU
         time.sleep(1)
     print(f"[!!] no DFU in {seconds}s", flush=True)
+    print("[!!] MANUAL DFU: hold Home+Power ~10s, release Power, keep Home ~10s (black screen)", flush=True)
     return False
 
 def pwn_pongo():
