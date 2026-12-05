@@ -99,10 +99,12 @@ def wait_dfu(seconds=180):
     print("[!!] MANUAL DFU: hold Home+Power ~10s, release Power, keep Home ~10s (black screen)", flush=True)
     return False
 
+PALERA1N = "/home/kbat/.cache/orchard/tools/palera1n-eb636e5f84c49804"
+
 def pwn_pongo():
-    """Phase 1: hmk3r checkra1n + orchard Pongo -> PongoOS up."""
-    print(f"[..] checkra1n -c -v -V -p -k {PONGO_BIN} (hmk3r checkra1n + orchard Pongo)", flush=True)
-    cmd = ["sudo", CHECKRA1N, "-c", "-v", "-V", "-p", "-k", PONGO_BIN]
+    """Phase 1: palera1n -p (own Pongo, early exit after upload) -> PongoOS up."""
+    print("[..] palera1n -p (own Pongo, early exit after Pongo upload)", flush=True)
+    cmd = ["sudo", PALERA1N, "-p"]
     logf = open(LOG, "w")
     proc = subprocess.Popen(cmd, cwd=BASE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     triggered = False
