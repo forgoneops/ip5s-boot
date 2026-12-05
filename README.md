@@ -32,6 +32,22 @@ At **"Right before trigger"**: unplug the cable, wait 1-2 s, replug. Repeat unti
 the message changes to **"Booting..."**. This is the known A7-on-Linux/macOS
 requirement (checkra1n BugTracker #1169, hmk3r README).
 
+**Repeatable method (no physical unplug needed):** `kbat-fix-ip5.py` automates
+the whole flow and resets the USB port itself at the trigger moment (hmk3r
+timing: at "Right before trigger" wait 3 s, reset port, wait 3 s, repeat until
+"Booting..."). The udev rule (70-orchard-installer.rules) makes the port's
+`disable` control writable for the user. Run it with the 5s in DFU:
+```bash
+sudo python3 kbat-fix-ip5.py
+```
+It waits for DFU, runs checkra1n with Pongo.bin, auto-replugs at the trigger,
+then boots Linux (Image.lzma + dtbpack + nbramdisk).
+
+**Poking Pongo:** once PongoOS is up (USB 05ac:4141), send it commands with
+`scripts/issue_cmd.py` (e.g. `python3 scripts/issue_cmd.py "bootx"`), or use
+`scripts/boot-checkra1n.py` to load a kernel+ramdisk with the pongo boot
+commands (modload, ramdisk, kpf_flags 1, bootx).
+
 ## After Linux boots
 The initramfs is postmarketOS with a debug shell:
 ```bash
