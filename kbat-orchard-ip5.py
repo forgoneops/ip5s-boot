@@ -65,13 +65,32 @@ def port_reset(control):
         print(f"[!!] port reset failed: {e}", flush=True)
         return False
 
+RECOVERY = "05ac:1281"
+IRECOVERY = "/home/kbat/apps/ip5s-bringup/tools/irecovery"
+IRECOVERY_LD = "/tmp/libirecovery/src/.libs"
+
+def recovery_to_dfu():
+    """If the device is in recovery, exit recovery via USB and prompt the button
+    hold (palera1n dfuhelper method): the reboot happens, user holds Home+Power
+    during it -> DFU."""
+    if not usb_has(RECOVERY):
+        return False
+    print("[..] device in recovery — exiting recovery to enter DFU", flush=True)
+    print("[!!] HOLD Home+Power NOW (keep holding until the screen goes black)", flush=True)
+    print("\a", flush=True)
+    env = dict(os.environ)
+    env["LD_LIBRARY_PATH"] = IRECOVERY_LD + ":" + env.get("LD_LIBRARY_PATH", "")
+    subprocess.run([IRECOVERY, "-c", "reboot"], env=env, capture_output=True, timeout=15)
+    return True
+
 def wait_dfu(seconds=180):
     print("[..] waiting for DFU (05ac:1227)", flush=True)
-    print("[..] ENTER DFU: hold Home+Power ~10s, release Power, keep Home ~10s (black screen)", flush=True)
     for _ in range(seconds):
         if usb_has(DFU):
             print("[OK] DFU found", flush=True)
             return True
+        if usb_has(RECOVERY):
+            recovery_to_dfu()
         time.sleep(1)
     print(f"[!!] no DFU in {seconds}s", flush=True)
     return False
