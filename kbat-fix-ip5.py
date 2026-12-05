@@ -11,6 +11,7 @@ DFU  = "05ac:1227"
 PONGO = "05ac:4141"
 SYSFS = "/sys/bus/usb/devices"
 PALERA1N = "/home/kbat/.cache/orchard/tools/palera1n-eb636e5f84c49804"
+PONGO_BIN = "/home/kbat/.cache/orchard/components/pongo/release-6d232c966d0831461c1abcec88b62944fb90b06654da863f5c6db28c7ce151b5/pongo.bin"
 MAX_ATTEMPTS = 5
 TRIGGER_WAIT = 3   # wait at trigger before first reset
 RESET_WAIT   = 3   # wait between resets
@@ -76,8 +77,8 @@ def wait_dfu(seconds=180):
 def run_palera1n():
     """Run palera1n -p (early exit after Pongo upload); at the trigger, auto-reset
     the port until pongo is up or palera1n exits."""
-    print("[..] palera1n -p -k resources/Pongo.bin (early exit after Pongo)", flush=True)
-    cmd = ["sudo", PALERA1N, "-p", "-k", "./resources/Pongo.bin"]
+    print(f"[..] palera1n -p -k {PONGO_BIN} (orchard Pongo, {os.path.getsize(PONGO_BIN)} B)", flush=True)
+    cmd = ["sudo", PALERA1N, "-p", "-k", PONGO_BIN]
     logf = open(LOG, "w")
     proc = subprocess.Popen(cmd, cwd=BASE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     triggered = False
