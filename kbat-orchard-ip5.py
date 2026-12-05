@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
-# kbat-orchard-ip5 — iPhone 5s (A7) -> Omarchy A via orchard, on Linux.
-# Runs `orchard install omarchy-a --no-split` (installs Omarchy A onto the whole
-# disk, no iOS) and auto-resets the USB port at the checkm8 trigger so pongo
-# survives the xHCI re-enumeration. No physical unplug needed.
+# kbat-orchard-ip5 v2 — iPhone 5s (A7) -> Omarchy A, unified method on Linux.
+# Phase 1: hmk3r checkra1n (0.1337.3, proven to reach "Booting...") + orchard
+#   Pongo.bin (238096 B, fits the 524288 limit) -> pwn -> PongoOS up.
+#   Auto port reset at the trigger (checkn1x timing: wait 60s, then reset).
+# Phase 2: `orchard install omarchy-a --no-split` — orchard detects the running
+#   Pongo, boots its recovery and installs Omarchy A onto the whole disk.
 import os, subprocess, sys, time
 
+BASE = "/home/kbat/apps/ip5s-bringup/hmk3r"
 LOG  = "/tmp/kbat-orchard-ip5.log"
 DFU  = "05ac:1227"
 PONGO = "05ac:4141"
 SYSFS = "/sys/bus/usb/devices"
+CHECKRA1N = "/home/kbat/apps/ip5s-bringup/hmk3r/scripts/checkra1n"
+PONGO_BIN = "/home/kbat/.cache/orchard/components/pongo/release-6d232c966d0831461c1abcec88b62944fb90b06654da863f5c6db28c7ce151b5/pongo.bin"
+ORCHARD = "/home/kbat/.local/bin/orchard"
 PASS = "/tmp/orchard-pass.txt"
 PIN  = "/tmp/orchard-pin.txt"
+MAX_ATTEMPTS = 5
 TRIGGER_WAIT = 60   # checkn1x: wait 60s at the trigger, then replug
 RESET_WAIT   = 3
-MAX_ATTEMPTS = 5
 
 def usb_has(vidpid):
     try:
@@ -70,22 +76,19 @@ def wait_dfu(seconds=180):
     print(f"[!!] no DFU in {seconds}s", flush=True)
     return False
 
-def run_orchard():
-    """Run orchard install --no-split; at the trigger, auto-reset the port so
-    pongo survives xHCI. Orchard then boots its recovery and installs Omarchy A."""
-    print("[..] orchard install omarchy-a --no-split (installs Omarchy A)", flush=True)
-    cmd = ["/home/kbat/.local/bin/orchard", "install", "omarchy-a", "--no-split",
-           "--password-file", PASS, "--pin-file", PIN]
+def pwn_pongo():
+    """Phase 1: hmk3r checkra1n + orchard Pongo -> PongoOS up."""
+    print(f"[..] checkra1n -c -v -V -p -k {PONGO_BIN} (hmk3r checkra1n + orchard Pongo)", flush=True)
+    cmd = ["sudo", CHECKRA1N, "-c", "-v", "-V", "-p", "-k", PONGO_BIN]
     logf = open(LOG, "w")
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    proc = subprocess.Popen(cmd, cwd=BASE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     triggered = False
     for line in proc.stdout:
         logf.write(line); logf.flush()
         sys.stdout.write(line); sys.stdout.flush()
-        low = line.lower()
-        if not triggered and ("trigger" in low or "checkmate" in low or "getting ready" in low):
+        if not triggered and "Right before trigger" in line:
             triggered = True
-            print("\n[!!] TRIGGER — auto-replug: resetting USB port\n", flush=True)
+            print("\n[!!] TRIGGER — waiting 60s (checkn1x), then auto-replug\n", flush=True)
             print("\a", flush=True)
             time.sleep(TRIGGER_WAIT)
             control = port_control(sysfs_location(DFU))
@@ -104,6 +107,20 @@ def run_orchard():
     logf.close()
     return proc.returncode
 
+def run_orchard():
+    """Phase 2: orchard install --no-split (detects running Pongo, installs Omarchy A)."""
+    print("[..] orchard install omarchy-a --no-split (installs Omarchy A)", flush=True)
+    cmd = [ORCHARD, "install", "omarchy-a", "--no-split",
+           "--password-file", PASS, "--pin-file", PIN]
+    logf = open(LOG, "a")
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    for line in proc.stdout:
+        logf.write(line); logf.flush()
+        sys.stdout.write(line); sys.stdout.flush()
+    proc.wait()
+    logf.close()
+    return proc.returncode
+
 def main():
     subprocess.run(["sudo", "-v"])
     for attempt in range(1, MAX_ATTEMPTS + 1):
@@ -111,12 +128,16 @@ def main():
         if not wait_dfu():
             print("[!!] no DFU — put the phone in DFU and re-run", flush=True)
             sys.exit(1)
-        rc = run_orchard()
-        print(f"[..] orchard install exit {rc}", flush=True)
-        if rc == 0:
-            print("[OK] Omarchy A installed. Put the device in DFU and run: orchard launch", flush=True)
-            return
-        print(f"[..] orchard failed on attempt {attempt} — retrying (device may be in recovery)", flush=True)
+        rc = pwn_pongo()
+        print(f"[..] checkra1n exit {rc}", flush=True)
+        if usb_has(PONGO):
+            print("[OK] pongo is up (05ac:4141) — running orchard install", flush=True)
+            rc2 = run_orchard()
+            print(f"[..] orchard install exit {rc2}", flush=True)
+            if rc2 == 0:
+                print("[OK] Omarchy A installed. Put the device in DFU and run: orchard launch", flush=True)
+                return
+        print(f"[..] attempt {attempt} failed — retrying (device may be in recovery)", flush=True)
         time.sleep(3)
     print(f"[!!] all attempts failed — check the log: {LOG}", flush=True)
     sys.exit(1)
