@@ -103,6 +103,17 @@ def pwn_pongo():
                 else:
                     print(f"[..] manual replug (attempt {attempt+1}/8)", flush=True)
                 time.sleep(RESET_WAIT)
+        if "Booting" in line and not usb_has(PONGO):
+            # softboot moment: the pongo upload is failing on xHCI; reset the port here too
+            print("\n[!!] SOFTBOOT — resetting port to let the pongo upload through\n", flush=True)
+            control = port_control(sysfs_location(DFU)) or port_control(sysfs_location(PONGO))
+            if control:
+                for attempt in range(4):
+                    if usb_has(PONGO):
+                        break
+                    print(f"[..] softboot port reset {attempt+1}/4", flush=True)
+                    port_reset(control)
+                    time.sleep(RESET_WAIT)
     proc.wait()
     logf.close()
     return proc.returncode
