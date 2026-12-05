@@ -73,7 +73,7 @@ def run_orchard():
     """Run orchard install --no-split; at the trigger, auto-reset the port so
     pongo survives xHCI. Orchard then boots its recovery and installs Omarchy A."""
     print("[..] orchard install omarchy-a --no-split (installs Omarchy A)", flush=True)
-    cmd = ["orchard", "install", "omarchy-a", "--no-split",
+    cmd = ["/home/kbat/.local/bin/orchard", "install", "omarchy-a", "--no-split",
            "--password-file", PASS, "--pin-file", PIN]
     logf = open(LOG, "w")
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
