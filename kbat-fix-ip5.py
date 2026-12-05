@@ -17,14 +17,18 @@ def have_dfu():
         return False
 
 def dfu_location():
-    """sysfs location of the DFU device, e.g. '1-3'."""
+    """sysfs location of the DFU device, e.g. '1-2' (scan sysfs, not lsusb)."""
     try:
-        out = subprocess.run(["lsusb"], capture_output=True, text=True, timeout=10).stdout
-        for line in out.splitlines():
-            if DFU in line:
-                bus, dev = line.split()[1], line.split()[3][:-1]
-                return f"{bus}-{dev}"
-    except Exception:
+        for name in os.listdir(SYSFS):
+            base = f"{SYSFS}/{name}"
+            try:
+                vid = open(f"{base}/idVendor").read().strip()
+                pid = open(f"{base}/idProduct").read().strip()
+            except OSError:
+                continue
+            if f"{vid}:{pid}" == DFU:
+                return name
+    except OSError:
         pass
     return None
 
