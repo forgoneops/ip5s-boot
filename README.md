@@ -37,7 +37,19 @@ The initramfs is postmarketOS with a debug shell:
 ```bash
 telnet 172.16.42.1
 ```
-From there you can netboot a full distro or install Omarchy A onto the disk.
+
+## Goal: Omarchy A on the 5s (not just Linux)
+The hmk3r boot is the **entry point**. From the booted Linux, install **Omarchy A**
+onto the 5s disk (no iOS, no split needed — the disk is empty):
+1. Boot Linux (run-macos.sh / run-linux.sh).
+2. From the initramfs shell, fetch the Omarchy A rootfs for n53
+   (OrchardLinux/omarchy-a release) and write it to the internal disk,
+   then set up the boot entry (m1n1 + kernel + initramfs).
+3. Reboot into Omarchy A.
+
+This is the same pattern as the proven spesn port: rootfs image + boot entry,
+written from a booted Linux — orchard's iOS-split installer is not used because
+the 5s has no iOS.
 
 ## Files
 - `resources/` — Pongo.bin (5s PongoOS), Image.lzma, dtbpack, nbramdisk.img
