@@ -96,17 +96,19 @@ def ensure_gpt():
 def main():
     open(LOG, "w").close()
     log("=== kbat-orchard-run: 5s (no iOS) -> Omarchy A ===")
-    if not wait_dfu():
-        sys.exit(1)
-
-    log("=== RAM session: orchard run hardware-check ===")
-    out, rc = run([ORCHARD, "run", "hardware-check"], timeout=900)
-    if out is None:
-        log("hardware-check failed/timed out")
-        sys.exit(2)
-    if not wait_pongo():
-        log("pongo did not hold — check the log; try again (replug may be needed)")
-        sys.exit(3)
+    if any(usb_has(p) for p in PONGO):
+        log("device already in PONGO mode (pwn done elsewhere) — skipping pwn")
+    else:
+        if not wait_dfu():
+            sys.exit(1)
+        log("=== RAM session: orchard run hardware-check ===")
+        out, rc = run([ORCHARD, "run", "hardware-check"], timeout=900)
+        if out is None:
+            log("hardware-check failed/timed out")
+            sys.exit(2)
+        if not wait_pongo():
+            log("pongo did not hold — check the log; try again (replug may be needed)")
+            sys.exit(3)
 
     if not ensure_gpt():
         log("GPT check failed")
