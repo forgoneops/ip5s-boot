@@ -19,6 +19,7 @@ DFU = "05ac:1227"
 PONGO = ("05ac:4141", "05ac:4142")
 RECOVERY = "05ac:1281"
 LOG = "/tmp/kbat-orchard-run.log"
+ORCHARD = "/home/kbat/.local/bin/orchard"
 
 
 def log(msg):
@@ -78,14 +79,14 @@ def wait_pongo(seconds=120):
 
 def ensure_gpt():
     log("checking disk GPT (asp0n1)")
-    out, rc = run(["orchard", "shell", "--", "sfdisk", "-l", "/dev/asp0n1"], timeout=120)
+    out, rc = run([ORCHARD, "shell", "--", "sfdisk", "-l", "/dev/asp0n1"], timeout=120)
     if out is None:
         return False
     if "Disklabel type: gpt" in out or "GPT" in out:
         log("GPT present — OK")
         return True
     log("no GPT — creating empty GPT")
-    out2, rc2 = run(["orchard", "shell", "--", "sfdisk", "--wipe", "always", "/dev/asp0n1"], timeout=120)
+    out2, rc2 = run([ORCHARD, "shell", "--", "sfdisk", "--wipe", "always", "/dev/asp0n1"], timeout=120)
     if out2 is None:
         return False
     log("empty GPT created")
@@ -99,7 +100,7 @@ def main():
         sys.exit(1)
 
     log("=== RAM session: orchard run hardware-check ===")
-    out, rc = run(["orchard", "run", "hardware-check"], timeout=900)
+    out, rc = run([ORCHARD, "run", "hardware-check"], timeout=900)
     if out is None:
         log("hardware-check failed/timed out")
         sys.exit(2)
@@ -112,7 +113,7 @@ def main():
         sys.exit(4)
 
     log("=== install Omarchy A (whole disk, no split) ===")
-    out, rc = run(["orchard", "install", "omarchy-a", "--no-split"], timeout=1800)
+    out, rc = run([ORCHARD, "install", "omarchy-a", "--no-split"], timeout=1800)
     if out is None:
         log("install timed out")
         sys.exit(5)
